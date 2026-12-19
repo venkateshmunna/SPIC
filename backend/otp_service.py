@@ -1,15 +1,12 @@
 import os
 import re
 import secrets
-import smtplib
 import time
 import json
 import logging
 from typing import Any, Dict
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
-from email.mime.text import MIMEText
-from email.mime.multipart import MIMEMultipart
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -17,10 +14,9 @@ load_dotenv()
 # In-memory OTP storage: { "target": {"otp": "123456", "expires_at": timestamp} }
 OTP_STORE = {}
 
-SMTP_EMAIL = os.getenv("SMTP_EMAIL", "")
-SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
-SMTP_SERVER = os.getenv("SMTP_SERVER", "smtp.gmail.com")
-SMTP_PORT = int(os.getenv("SMTP_PORT", 587))
+RESEND_API_KEY = os.getenv("RESEND_API_KEY")
+RESEND_FROM_EMAIL = os.getenv("RESEND_FROM_EMAIL", "").strip()
+RESEND_EMAILS_URL = "https://api.resend.com/emails"
 
 FAST2SMS_API_KEY = os.getenv("FAST2SMS_API_KEY", "").strip()
 FAST2SMS_DLT_SENDER_ID = os.getenv("FAST2SMS_DLT_SENDER_ID", "").strip()
@@ -59,31 +55,49 @@ def discard_otp(target: str) -> None:
     OTP_STORE.pop(target.strip().lower(), None)
 
 def send_email_code(to_email: str, code: str) -> bool:
-    if not SMTP_EMAIL or not SMTP_PASSWORD:
-        logger.error("OTP email delivery is unavailable because SMTP is not configured.")
+    if not RESEND_API_KEY or not RESEND_FROM_EMAIL:
+        logger.error("OTP email delivery is unavailable because Resend is not configured.")
         return False
 
+    body = (
+        f"Hello,\n\n"
+        f"Your 6-digit verification code for SYNAPSE is: {code}\n"
+        f"This code will expire in 5 minutes.\n\n"
+        f"If you did not request this, please ignore this message."
+    )
+    request = Request(
+        RESEND_EMAILS_URL,
+        data=json.dumps(
+            {
+                "from": RESEND_FROM_EMAIL,
+                "to": [to_email],
+                "subject": "SYNAPSE Verification Code",
+                "text": body,
+            }
+        ).encode("utf-8"),
+        headers={
+            "Authorization": f"Bearer {RESEND_API_KEY}",
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "User-Agent": "SYNAPSE/1.0",
+        },
+        method="POST",
+    )
+
     try:
-        msg = MIMEMultipart("alternative")
-        msg["Subject"] = f"SYNAPSE Verification Code: {code}"
-        msg["From"] = f"SYNAPSE Auth <{SMTP_EMAIL}>"
-        msg["To"] = to_email
-
-        body = (
-            f"Hello,\n\n"
-            f"Your 6-digit verification code for SYNAPSE is: {code}\n"
-            f"This code will expire in 5 minutes.\n\n"
-            f"If you did not request this, please ignore this message."
-        )
-        msg.attach(MIMEText(body, "plain"))
-
-        with smtplib.SMTP(SMTP_SERVER, SMTP_PORT, timeout=5) as server:
-            server.starttls()
-            server.login(SMTP_EMAIL, SMTP_PASSWORD)
-            server.sendmail(SMTP_EMAIL, to_email, msg.as_string())
+        with urlopen(request, timeout=10) as response:
+            if not 200 <= response.status < 300:
+                logger.error("Resend rejected OTP email delivery (HTTP %s).", response.status)
+                return False
         return True
+    except HTTPError as error:
+        logger.error("Resend rejected OTP email delivery (HTTP %s).", error.code)
+        return False
+    except URLError as error:
+        logger.error("Resend OTP email request failed: %s", error.reason)
+        return False
     except Exception:
-        logger.exception("OTP email delivery failed.")
+        logger.exception("Resend OTP email delivery failed.")
         return False
 
 def normalize_indian_mobile(phone: str) -> str:
