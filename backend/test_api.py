@@ -96,13 +96,13 @@ def test_cors_allows_configured_local_origin_without_credentials():
     response = client.options(
         "/api/models",
         headers={
-            "Origin": "http://localhost:8000",
+            "Origin": "https://synapse-ql9r.onrender.com",
             "Access-Control-Request-Method": "GET",
         },
     )
 
     assert response.status_code == 200
-    assert response.headers["access-control-allow-origin"] == "http://localhost:8000"
+    assert response.headers["access-control-allow-origin"] == "https://synapse-ql9r.onrender.com"
     assert "access-control-allow-credentials" not in response.headers
 
 

@@ -4,11 +4,11 @@ Native Android app built with Kotlin, Jetpack Compose, Navigation Compose, Retro
 
 ## Open and run
 
-Open this `android` directory in Android Studio and run `app` with the `devDebug` build variant. The default emulator backend URL is `http://10.0.2.2:8000/`.
+Open this `android` directory in Android Studio and run `app` with the `devDebug` build variant. The default emulator backend URL is `https://synapse-ql9r.onrender.com/`.
 
 Development and production backend URLs are separate and can be configured without committing them:
 
-- Gradle: `gradlew.bat :app:assembleDevDebug -PdevelopmentBackendUrl=http://10.0.2.2:8000/` or `gradlew.bat :app:assembleProdRelease -PproductionBackendUrl=https://your-production-api/`
+- Gradle: `gradlew.bat :app:assembleDevDebug -PdevelopmentBackendUrl=https://synapse-ql9r.onrender.com/` or `gradlew.bat :app:assembleProdRelease -PproductionBackendUrl=https://synapse-ql9r.onrender.com/`
 - Environment: set `SYNAPSE_DEV_API_BASE_URL` or `SYNAPSE_PROD_API_BASE_URL` before invoking Gradle.
 - Local only: add `synapse.development.backend.url=...` and/or `synapse.production.backend.url=...` to `android/local.properties`.
 
@@ -18,7 +18,7 @@ For a physical device, use a backend host reachable from that device instead of 
 For production, deploy the backend first and configure `GROQ_API_KEY` and a persistent PostgreSQL `DATABASE_URL` in the hosting provider's secret settings. Then build with the deployed HTTPS address:
 
 ```powershell
-.\gradlew.bat :app:assembleProdRelease "-PproductionBackendUrl=https://your-service.onrender.com/"
+.\gradlew.bat :app:assembleProdRelease "-PproductionBackendUrl=https://synapse-ql9r.onrender.com/"
 ```
 
 Do not put Groq, SMTP, SMS, or database credentials in this Android project. The Android client only needs the public HTTPS backend URL. See the repository's [Render + Neon deployment guide](../README.md#host-synapse-on-render-with-neon-postgresql).
@@ -51,7 +51,7 @@ The Android client uses the authenticated workspace endpoints in `backend/app.py
 
 ## Optional laptop Ollama companion
 
-The laptop web app can use the existing Ollama installation through the local FastAPI backend. Run the backend on the laptop, then open the web UI from that same backend (for example `http://127.0.0.1:8000/app/`). Android does not connect to this companion.
+The laptop web app can use the existing Ollama installation through the local FastAPI backend. Run the backend on the laptop, then open the deployed web UI (for example `https://synapse-ql9r.onrender.com/app/`). Android does not connect to this companion.
 
 - The bridge is activated only for an explicit local status check or Ollama debate. It does not run a background poller, start another Ollama daemon, or stop the user's Ollama process.
 - It checks the configured model list via Ollama's local tags API. Missing models are reported; SYNAPSE never downloads them automatically.

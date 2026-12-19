@@ -44,7 +44,7 @@ android {
                 .orElse(providers.gradleProperty("backendUrl"))
                 .orElse(providers.environmentVariable("SYNAPSE_DEV_API_BASE_URL"))
                 .orElse(providers.environmentVariable("SYNAPSE_API_BASE_URL"))
-                .orElse(localProperties.getProperty("synapse.development.backend.url") ?: "http://10.0.2.2:8000/")
+                .orElse(localProperties.getProperty("synapse.development.backend.url") ?: "https://synapse-ql9r.onrender.com/")
                 .get()
                 .let { configuredUrl(it, "developmentBackendUrl") }
             buildConfigField("String", "API_BASE_URL", "\"$url\"")

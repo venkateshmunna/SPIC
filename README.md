@@ -24,7 +24,7 @@ Open the `android` directory in Android Studio and run the `app` configuration. 
 python -m uvicorn app:app --host 0.0.0.0 --port 8000
 ```
 
-The emulator connects through `http://10.0.2.2:8000` (configured in `android/app/build.gradle.kts`). For a physical device, change `API_BASE_URL` to the development machine's reachable LAN address. Android is restricted to Groq Cloud and does not use or require the Ollama companion. Quick, Standard, and Deep adjust response guidance and generation budgets. Responses are shown after the complete debate returns; the app does not stream partial model output.
+The emulator connects through `https://synapse-ql9r.onrender.com` (configured in `android/app/build.gradle.kts`). For a physical device, keep `API_BASE_URL` set to the deployed backend URL. Android is restricted to Groq Cloud and does not use or require the Ollama companion. Quick, Standard, and Deep adjust response guidance and generation budgets. Responses are shown after the complete debate returns; the app does not stream partial model output.
 
 ### Host SYNAPSE on Render with Neon PostgreSQL
 
@@ -34,12 +34,12 @@ The repository includes a Render Blueprint in `render.yaml`. It deploys the Fast
 2. Create a Neon PostgreSQL database and paste its pooled or direct connection string into Render's `DATABASE_URL` secret. The backend normalizes `postgres://`/`postgresql://` URLs to the psycopg driver and requires TLS by default. Keep the URL secret.
 3. Add the Groq API key in Render's environment settings as `GROQ_API_KEY`. The key is required for cloud debates and must never be embedded in Android or frontend files.
 4. For OTP signup/login, add `SMTP_EMAIL` and an email-provider app password as `SMTP_PASSWORD`; optionally set `SMTP_SERVER` and `SMTP_PORT` (defaults are `smtp.gmail.com` and `587`). Without working SMTP credentials, requesting an email OTP fails. Values in your local `backend/.env` are not copied to Render; configure production secrets in Render's environment settings.
-5. After Render reports the service healthy, open `https://<your-service>.onrender.com/app/`. The web UI defaults to its own origin for API calls. If you host the static frontend on GitHub Pages or another origin, set `API_BASE_URL` in `frontend/js/config.js` to the deployed backend URL, then set `SYNAPSE_CORS_ALLOWED_ORIGINS` on the backend to the exact HTTPS frontend origin.
+5. After Render reports the service healthy, open `https://synapse-ql9r.onrender.com/app/`. The web UI defaults to its own origin for API calls. If you host the static frontend on GitHub Pages or another origin, set `API_BASE_URL` in `frontend/js/config.js` to the deployed backend URL, then set `SYNAPSE_CORS_ALLOWED_ORIGINS` on the backend to the exact HTTPS frontend origin.
 6. Build an Android APK pointed at the actual Render service URL (include the trailing slash):
 
    ```powershell
    cd android
-   .\gradlew.bat :app:assembleProdRelease "-PproductionBackendUrl=https://<your-service>.onrender.com/"
+   .\gradlew.bat :app:assembleProdRelease "-PproductionBackendUrl=https://synapse-ql9r.onrender.com/"
    ```
 
    The release output is `android/app/build/outputs/apk/prod/release/app-prod-release-unsigned.apk`. Configure a private release keystore before distribution; never commit signing keys or passwords.
@@ -50,7 +50,7 @@ The repository includes a Render Blueprint in `render.yaml`. It deploys the Fast
 
 ### Optional laptop web Ollama companion
 
-The existing laptop web app can use Ollama without installing another model runtime or a second Ollama daemon. Start the FastAPI backend on the laptop, open its web UI from the local backend (for example `http://127.0.0.1:8000/app/`), select Ollama Local, and use **Check local connection** or start a local debate.
+The existing laptop web app can use Ollama without installing another model runtime or a second Ollama daemon. Start the FastAPI backend on the laptop, open the deployed web UI (for example `https://synapse-ql9r.onrender.com/app/`), select Ollama Local, and use **Check local connection** or start a local debate.
 
 - The companion bridge is activated only for an explicit status check or local debate; it performs no background polling or inference.
 - It reuses the configured `OLLAMA_HOST` (default `http://localhost:11434`) and the existing model files. Missing models are reported and are never downloaded by SYNAPSE.
