@@ -600,10 +600,38 @@ function setupEngineListeners() {
   applyEngineUI(savedPref);
 }
 
+function setupMobileSidebar() {
+  const menuBtn = document.getElementById('mobile-menu-btn');
+  const sidebar = document.querySelector('.sidebar');
+  const overlay = document.getElementById('sidebar-overlay');
+
+  if (!menuBtn || !sidebar || !overlay) return;
+
+  const closeSidebar = () => {
+    sidebar.classList.remove('open');
+    overlay.classList.remove('active');
+  };
+
+  menuBtn.addEventListener('click', (event) => {
+    event.stopPropagation();
+    const isOpen = sidebar.classList.toggle('open');
+    overlay.classList.toggle('active', isOpen);
+  });
+
+  overlay.addEventListener('click', closeSidebar);
+
+  sidebar.querySelectorAll('a, button, .sidebar-item').forEach((element) => {
+    element.addEventListener('click', () => {
+      if (window.innerWidth <= 768) closeSidebar();
+    });
+  });
+}
+
 window.addEventListener('DOMContentLoaded', () => {
   setupTheme();
   Auth.syncNavbar();
   setupEngineListeners();
+  setupMobileSidebar();
   updateBadgesAndStats();
   updateDynamicLeaderboard();
   renderExploreGrid();

@@ -15,7 +15,7 @@ load_dotenv()
 OTP_STORE = {}
 
 RESEND_API_KEY = os.getenv("RESEND_API_KEY")
-RESEND_FROM_EMAIL = os.getenv("RESEND_FROM_EMAIL", "").strip()
+RESEND_FROM_EMAIL = os.getenv("RESEND_FROM_EMAIL")
 RESEND_EMAILS_URL = "https://api.resend.com/emails"
 
 FAST2SMS_API_KEY = os.getenv("FAST2SMS_API_KEY", "").strip()

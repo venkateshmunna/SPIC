@@ -98,7 +98,7 @@ select:focus-visible,
 
 nav {
   height: 64px;
-  padding: 0 clamp(1rem, 4vw, 3rem);
+  padding: max(env(safe-area-inset-top), 28px) clamp(1rem, 4vw, 3rem);
   background: var(--nav-bg);
   border-bottom-color: var(--border);
   gap: 1.25rem;
@@ -643,7 +643,7 @@ select:focus {
 @media (max-width: 620px) {
   nav {
     gap: 0.5rem;
-    padding: 0 0.75rem;
+    padding: max(env(safe-area-inset-top), 28px) 0.75rem;
   }
 
   .nav-links {
@@ -748,5 +748,56 @@ select:focus {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+.mobile-menu-btn {
+  display: none;
+  background: transparent;
+  border: none;
+  font-size: 22px;
+  line-height: 1;
+  padding: 6px 8px;
+  margin-right: 4px;
+  cursor: pointer;
+  color: inherit;
+}
+
+.sidebar-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.4);
+  z-index: 999;
+}
+
+.sidebar-overlay.active {
+  display: block;
+}
+
+@media (max-width: 768px) {
+  .mobile-menu-btn {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .sidebar {
+    position: fixed !important;
+    top: 0;
+    left: -280px;
+    width: 260px;
+    max-width: 80vw;
+    height: 100vh;
+    padding-top: max(env(safe-area-inset-top), 28px);
+    z-index: 1000;
+    background: var(--sidebar-bg);
+    overflow-y: auto;
+    transition: left 0.25s ease;
+    box-shadow: 4px 0 16px rgba(0, 0, 0, 0.15);
+    display: block !important;
+  }
+
+  .sidebar.open {
+    left: 0;
   }
 }
