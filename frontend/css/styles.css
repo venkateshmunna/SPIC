@@ -781,3 +781,84 @@ select:focus {
     left: 0 !important;
   }
 }
+
+@media (max-width: 768px) {
+  /* 1. Push entire app below Android status bar */
+  body {
+    padding-top: 40px !important;
+  }
+
+  /* 2. Clean single-row navbar: stop clipping SYNAPSE / Home / Debate */
+  header,
+  nav,
+  .navbar,
+  .top-bar,
+  .topbar {
+    position: fixed !important;
+    top: 40px !important;
+    left: 0 !important;
+    right: 0 !important;
+    height: 52px !important;
+    padding: 0 8px !important;
+    display: flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+    overflow-x: auto !important;
+    white-space: nowrap !important;
+    background: #ffffff !important;
+    z-index: 1500 !important;
+    font-size: 13px !important;
+  }
+
+  /* Keep hamburger button always visible and un-squished */
+  #mobile-menu-btn,
+  .mobile-menu-btn {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    flex-shrink: 0 !important;
+    width: 32px !important;
+    height: 32px !important;
+    padding: 0 !important;
+    margin: 0 4px 0 0 !important;
+    font-size: 20px !important;
+    background: transparent !important;
+    border: none !important;
+    color: #111 !important;
+  }
+
+  /* Slide-out drawer ONLY for MAIN / TOOLS / ACCOUNT / INFERENCE ENGINE */
+  .sidebar {
+    position: fixed !important;
+    top: 0 !important;
+    left: -280px !important;
+    width: 260px !important;
+    max-width: 80vw !important;
+    height: 100vh !important;
+    padding-top: 48px !important;
+    background: #faf9f5 !important;
+    overflow-y: auto !important;
+    z-index: 2000 !important;
+    transition: left 0.25s ease !important;
+    display: block !important;
+    box-shadow: 4px 0 18px rgba(0, 0, 0, 0.2) !important;
+  }
+
+  .sidebar.open {
+    left: 0 !important;
+  }
+
+  #sidebar-overlay,
+  .sidebar-overlay {
+    display: none;
+    position: fixed !important;
+    inset: 0 !important;
+    background: rgba(0, 0, 0, 0.45) !important;
+    z-index: 1999 !important;
+  }
+
+  #sidebar-overlay.active,
+  .sidebar-overlay.active {
+    display: block !important;
+  }
+}
