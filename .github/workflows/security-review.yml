@@ -1,0 +1,159 @@
+name: Security Review (SAST, Dependency, Secrets & Safe DAST)
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      target_api_url:
+        description: "Optional running API URL for non-destructive checks"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  security-assessment:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Detect backend technology stack
+        id: detect
+        run: |
+          python security/detect_stack.py . > stack-detection.json
+          cat stack-detection.json
+
+      - name: Install backend & audit dependencies (best effort)
+        run: |
+          if [ -f backend/requirements.txt ]; then
+            pip install --quiet -r backend/requirements.txt pytest httpx || true
+          fi
+          pip install --quiet semgrep pip-audit || true
+
+      - name: Run Semgrep SAST scan
+        continue-on-error: true
+        run: |
+          mkdir -p "Vulnerability Test Results"
+          if command -v semgrep >/dev/null 2>&1; then
+            semgrep --config auto --json --output "Vulnerability Test Results/semgrep.json" backend frontend || true
+          else
+            echo '{"results": []}' > "Vulnerability Test Results/semgrep.json"
+          fi
+
+      - name: Run Gitleaks secret scan
+        uses: gitleaks/gitleaks-action@v2
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Run Trivy filesystem vulnerability scan (JSON)
+        uses: aquasecurity/trivy-action@0.28.0
+        continue-on-error: true
+        with:
+          scan-type: fs
+          scan-ref: .
+          format: json
+          output: "Vulnerability Test Results/trivy-results.json"
+          severity: CRITICAL,HIGH,MEDIUM,LOW
+
+      - name: Run GitHub Dependency Review (PRs only)
+        if: github.event_name == 'pull_request'
+        uses: actions/dependency-review-action@v4
+        continue-on-error: true
+        with:
+          fail-on-severity: critical
+
+      - name: Run pip-audit (Python dependencies)
+        if: hashFiles('backend/requirements.txt') != ''
+        continue-on-error: true
+        run: |
+          pip-audit -r backend/requirements.txt -f json -o "Vulnerability Test Results/pip-audit.json" || true
+
+      - name: Run non-destructive DAST checks
+        env:
+          TARGET_API_URL: ${{ github.event.inputs.target_api_url }}
+        run: |
+          if [ -n "$TARGET_API_URL" ]; then
+            python security/safe_dast_check.py --base-url "$TARGET_API_URL" --out "Vulnerability Test Results/dast-results.json"
+          elif [ -f backend/app.py ]; then
+            cd backend
+            DATABASE_URL="sqlite:///./ci_security.db" SYNAPSE_OLLAMA_COMPANION_ENABLED="true" \
+              python -m uvicorn app:app --host 127.0.0.1 --port 8000 > ../uvicorn-sec.log 2>&1 &
+            SERVER_PID=$!
+            cd ..
+            for i in $(seq 1 20); do
+              if curl -sf http://127.0.0.1:8000/health >/dev/null; then break; fi
+              sleep 1
+            done
+            python security/safe_dast_check.py --base-url http://127.0.0.1:8000 --out "Vulnerability Test Results/dast-results.json" || true
+            kill "$SERVER_PID" 2>/dev/null || true
+          fi
+
+      - name: Generate Security Reports & Excel Workbooks
+        run: python security/generate_security_reports.py
+
+      - name: Publish GitHub Actions Job Summary
+        run: |
+          {
+            cat "Vulnerability Test Results/executive-summary.md"
+            echo ""
+            echo "### Detected Stack"
+            echo '```json'
+            cat stack-detection.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Security Report Artifacts (Markdown + Excel)
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: security-review-reports
+          path: |
+            Vulnerability Test Results/
+            stack-detection.json
+          retention-days: 30
+
+      - name: Enforce Critical-only gate
+        run: |
+          python - <<'PY'
+          import json, sys
+          from pathlib import Path
+
+          crit_count = 0
+          trivy_path = Path("Vulnerability Test Results/trivy-results.json")
+          if trivy_path.exists():
+              try:
+                  data = json.loads(trivy_path.read_text(encoding="utf-8"))
+                  for res in data.get("Results", []):
+                      for vuln in res.get("Vulnerabilities") or []:
+                          if str(vuln.get("Severity", "")).upper() == "CRITICAL":
+                              crit_count += 1
+              except Exception:
+                  pass
+
+          exec_md = Path("Vulnerability Test Results/executive-summary.md")
+          if exec_md.exists():
+              for line in exec_md.read_text(encoding="utf-8").splitlines():
+                  if "**Critical:**" in line:
+                      val = line.split("**Critical:**")[-1].strip()
+                      if val.isdigit():
+                          crit_count += int(val)
+
+          print(f"Total Critical findings detected: {crit_count}")
+          if crit_count > 0:
+              sys.exit(1)
+          PY

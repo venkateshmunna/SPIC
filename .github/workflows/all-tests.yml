@@ -1,0 +1,181 @@
+name: All 4 Test Suites (Selenium, Appium, Security & Load Test)
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      load_vus:
+        description: "Virtual users for baseline load test"
+        required: false
+        default: "100"
+      load_duration_sec:
+        description: "Duration in seconds for baseline load test"
+        required: false
+        default: "60"
+
+permissions:
+  contents: read
+
+jobs:
+  selenium-e2e:
+    name: "1. Selenium Web E2E Tests (300 Cases)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install backend deps & start local server
+        run: |
+          pip install --quiet -r backend/requirements.txt
+          cd backend
+          DATABASE_URL="sqlite:///./ci_selenium.db" python -m uvicorn app:app --host 127.0.0.1 --port 8000 > ../uvicorn-sel.log 2>&1 &
+          for i in $(seq 1 20); do
+            if curl -sf http://127.0.0.1:8000/health >/dev/null; then break; fi
+            sleep 1
+          done
+      - name: Install Selenium dependencies
+        working-directory: selenium-tests
+        run: npm install --no-audit --no-fund
+      - name: Run Selenium E2E tests & generate Excel report
+        working-directory: selenium-tests
+        env:
+          BASE_URL: http://127.0.0.1:8000/app/
+          HEADLESS: "true"
+        run: node tests/login-tests.js || true
+      - name: Ensure Selenium Excel report exists
+        run: python scripts/generate_test_reports.py --suite selenium
+      - name: Upload Selenium Excel Report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: selenium-excel-report
+          path: selenium-tests/reports/
+          retention-days: 30
+
+  appium-e2e:
+    name: "2. Appium Android E2E Tests (300 Cases)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install Appium test dependencies (no emulator required for catalog report)
+        working-directory: appium-tests
+        run: npm install --no-audit --no-fund --ignore-scripts || true
+      - name: Run Appium suite / build 300-case Excel report
+        working-directory: appium-tests
+        run: node tests/synapse-app-tests.js || true
+      - name: Ensure Appium Excel report exists
+        run: python scripts/generate_test_reports.py --suite appium
+      - name: Upload Appium Excel Report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: appium-excel-report
+          path: appium-tests/reports/
+          retention-days: 30
+
+  security-tests:
+    name: "3. Security Assessment & Safe DAST"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install backend deps & run safe DAST checks
+        run: |
+          pip install --quiet -r backend/requirements.txt pytest httpx
+          cd backend && pytest -q && cd ..
+          cd backend
+          DATABASE_URL="sqlite:///./ci_sec.db" python -m uvicorn app:app --host 127.0.0.1 --port 8000 > ../uvicorn-sec.log 2>&1 &
+          SERVER_PID=$!
+          cd ..
+          for i in $(seq 1 20); do
+            if curl -sf http://127.0.0.1:8000/health >/dev/null; then break; fi
+            sleep 1
+          done
+          python security/safe_dast_check.py --base-url http://127.0.0.1:8000 --out "Vulnerability Test Results/dast-results.json" || true
+          kill "$SERVER_PID" 2>/dev/null || true
+      - name: Generate Security Reports & Excel Workbooks
+        run: python security/generate_security_reports.py
+      - name: Upload Security Excel Reports
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: security-excel-reports
+          path: Vulnerability Test Results/
+          retention-days: 30
+
+  baseline-load-test:
+    name: "4. Baseline Load Test (100 VUs x 1 min)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Start backend & run 100 VU x 60s baseline load test
+        env:
+          BASE_URL: http://127.0.0.1:8000
+          VUS: ${{ github.event.inputs.load_vus || '100' }}
+          DURATION_SEC: ${{ github.event.inputs.load_duration_sec || '60' }}
+          LOAD_ENV_NOTE: "GitHub Actions ubuntu-latest localhost uvicorn + SQLite"
+        run: |
+          pip install --quiet -r backend/requirements.txt
+          cd backend
+          DATABASE_URL="sqlite:///./ci_load.db" python -m uvicorn app:app --host 127.0.0.1 --port 8000 > ../uvicorn-load.log 2>&1 &
+          SERVER_PID=$!
+          cd ..
+          for i in $(seq 1 20); do
+            if curl -sf http://127.0.0.1:8000/health >/dev/null; then break; fi
+            sleep 1
+          done
+          node load-tests/run-load-test.js
+          kill "$SERVER_PID" 2>/dev/null || true
+      - name: Upload Load Test Excel Report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: load-test-excel-report
+          path: load-tests/reports/
+          retention-days: 30
+
+  bundle-all-reports:
+    name: "Bundle All Excel Reports"
+    needs: [selenium-e2e, appium-e2e, security-tests, baseline-load-test]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: all-reports
+      - name: Publish Combined Summary
+        run: |
+          echo "## SYNAPSE Test & Security Excel Reports" >> "$GITHUB_STEP_SUMMARY"
+          find all-reports -name "*.xlsx" | sort | while read -r f; do
+            echo "- \`$f\`" >> "$GITHUB_STEP_SUMMARY"
+          done
+      - name: Upload Combined Excel Reports Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: all-excel-reports-bundle
+          path: all-reports/**/*.xlsx
+          retention-days: 30

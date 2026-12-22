@@ -1,0 +1,18 @@
+{
+  "name": "synapse-selenium-e2e-tests",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Selenium WebDriver E2E test suite and Excel report generator for the SYNAPSE web frontend",
+  "scripts": {
+    "test": "node tests/login-tests.js",
+    "test:headless": "HEADLESS=true node tests/login-tests.js",
+    "report": "node generate-report.js"
+  },
+  "dependencies": {
+    "exceljs": "^4.4.0",
+    "selenium-webdriver": "^4.27.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
